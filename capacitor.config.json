@@ -1,0 +1,8 @@
+{
+  "appId": "com.custom.catchamonster3d",
+  "appName": "Catch a Monster 3D",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

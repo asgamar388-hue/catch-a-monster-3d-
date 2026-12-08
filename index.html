@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Catch a Monster 3D</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a2639; font-family: 'Segoe UI', Roboto, sans-serif; color: #fff; }
+  #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* HUD Top */
+  #hudTop {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 10;
+  }
+  .pill {
+    background: rgba(15, 23, 42, 0.82);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-radius: 14px; padding: 7px 13px;
+    font-weight: 800; font-size: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: auto;
+  }
+  #zoneBadge { background: linear-gradient(135deg, #10b981, #059669); border-color: #6ee7b7; }
+  #coinsBadge { color: #fde047; }
+  #eggsBadge { color: #f472b6; }
+
+  /* Action Buttons Bottom Right */
+  #actionControls {
+    position: fixed; right: 18px; bottom: 24px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
+    z-index: 12;
+  }
+  .actBtn {
+    border: none; border-radius: 50%; width: 66px; height: 66px;
+    font-weight: 900; font-size: 13px; color: #fff;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.35), 0 10px 20px rgba(0,0,0,0.4);
+    cursor: pointer; touch-action: manipulation;
+    transition: transform 0.08s;
+  }
+  .actBtn:active { transform: translateY(4px); }
+  #jumpBtn { background: linear-gradient(180deg, #38bdf8, #0284c7); border: 3px solid #bae6fd; }
+  #catchBtn {
+    width: 84px; height: 84px; font-size: 15px;
+    background: linear-gradient(180deg, #f43f5e, #be123c);
+    border: 3px solid #fecdd3;
+    display: none;
+    animation: pulse 0.8s infinite alternate;
+  }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.09); } }
+
+  /* Virtual Joystick */
+  #joyZone {
+    position: fixed; left: 16px; bottom: 20px; width: 130px; height: 130px;
+    border-radius: 50%; background: rgba(255,255,255,0.12);
+    border: 2px solid rgba(255,255,255,0.28);
+    z-index: 12; touch-action: none;
+  }
+  #joyKnob {
+    position: absolute; left: 50%; top: 50%; width: 52px; height: 52px;
+    margin-left: -26px; margin-top: -26px; border-radius: 50%;
+    background: rgba(255,255,255,0.75); box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+
+  /* Bottom Menu Bar */
+  #menuBar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; z-index: 12;
+  }
+  .menuBtn {
+    background: rgba(15, 23, 42, 0.9); border: 2px solid #38bdf8;
+    color: #fff; border-radius: 12px; padding: 9px 13px;
+    font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+
+  /* Target HP Bar */
+  #targetPanel {
+    position: fixed; top: 62px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.88); border: 2px solid #f87171;
+    border-radius: 14px; padding: 8px 16px; min-width: 220px;
+    text-align: center; display: none; z-index: 11;
+  }
+  #targetName { font-weight: 900; font-size: 14px; margin-bottom: 5px; }
+  #hpTrack { width: 100%; height: 10px; background: #334155; border-radius: 6px; overflow: hidden; }
+  #hpFill { width: 100%; height: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); transition: width 0.15s; }
+
+  /* Modal */
+  #modalOverlay {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82);
+    display: none; align-items: center; justify-content: center; z-index: 30; padding: 16px;
+  }
+  #modalBox {
+    background: #0f172a; border: 2px solid #38bdf8; border-radius: 18px;
+    width: 100%; max-width: 440px; max-height: 82vh; overflow-y: auto; padding: 18px;
+  }
+  .modalHeader { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .closeBtn { background: #ef4444; border: none; color: #fff; font-weight: 900; border-radius: 8px; padding: 6px 12px; }
+  .card {
+    background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+    padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .smBtn {
+    background: #22c55e; border: none; color: #052e16; font-weight: 900;
+    border-radius: 8px; padding: 6px 10px; font-size: 12px; margin-left: 4px;
+  }
+  #toast {
+    position: fixed; top: 115px; left: 50%; transform: translateX(-50%);
+    background: rgba(16, 185, 129, 0.95); color: #fff; font-weight: 800;
+    padding: 8px 16px; border-radius: 20px; display: none; z-index: 25;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="hudTop">
+  <div class="pill" id="zoneBadge">Meadow</div>
+  <div style="display:flex; gap:8px;">
+    <div class="pill" id="coinsBadge">Coins: 100</div>
+    <div class="pill" id="eggsBadge">Eggs: 1</div>
+  </div>
+</div>
+
+<div id="targetPanel">
+  <div id="targetName">Wild Sproutling [Rank C]</div>
+  <div id="hpTrack"><div id="hpFill"></div></div>
+</div>
+
+<div id="toast">Caught!</div>
+
+<div id="joyZone"><div id="joyKnob"></div></div>
+
+<div id="menuBar">
+  <button class="menuBtn" onclick="openModal('squad')">Squad</button>
+  <button class="menuBtn" onclick="openModal('hatch')">Hatch</button>
+  <button class="menuBtn" onclick="openModal('zones')">Teleport</button>
+</div>
+
+<div id="actionControls">
+  <button class="actBtn" id="catchBtn" onclick="attemptCatch()">CATCH!</button>
+  <button class="actBtn" id="jumpBtn">JUMP</button>
+</div>
+
+<div id="modalOverlay">
+  <div id="modalBox">
+    <div class="modalHeader">
+      <h3 id="modalTitle">Squad</h3>
+      <button class="closeBtn" onclick="closeModal()">X</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Simple WebAudio Synth SFX
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, type='sine', dur=0.12) {
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+
+// Game State
+const MONSTER_SPECIES = [
+  { id: 'sprout', name: 'Sproutling', type: 'Grass', color: 0x22c55e, baseHp: 60, atk: 12, zone: 'Meadow' },
+  { id: 'ember', name: 'Emberpup', type: 'Fire', color: 0xf97316, baseHp: 75, atk: 16, zone: 'Volcano' },
+  { id: 'aqua', name: 'Aquafin', type: 'Water', color: 0x38bdf8, baseHp: 70, atk: 14, zone: 'Ice' },
+  { id: 'frost', name: 'Glacierox', type: 'Ice', color: 0xa5f3fc, baseHp: 110, atk: 22, zone: 'Ice' },
+  { id: 'magma', name: 'Pyrorex', type: 'Fire', color: 0xdc2626, baseHp: 180, atk: 32, zone: 'Volcano' }
+];
+
+let state = JSON.parse(localStorage.getItem('cam3d_save') || 'null') || {
+  coins: 120,
+  eggs: 2,
+  squad: [
+    { uid: 1, speciesId: 'sprout', level: 1, rank: 'C' }
+  ]
+};
+function saveGame() { localStorage.setItem('cam3d_save', JSON.stringify(state)); updateHUD(); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.style.display = 'none', 1800);
+}
+
+// Three.js Setup
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x60a5fa);
+scene.fog = new THREE.Fog(0x60a5fa, 35, 110);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.0);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+dirLight.position.set(25, 45, 20);
+scene.add(dirLight);
+
+// Build 3 Roblox-style Biomes
+function makeBlock(w, h, d, color, x, y, z) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshLambertMaterial({ color })
+  );
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  return mesh;
+}
+// Meadow (Center), Ice (East +45), Volcano (North -45)
+makeBlock(42, 2, 42, 0x4ade80, 0, -1, 0);
+makeBlock(42, 2, 42, 0xbae6fd, 46, -1, 0);
+makeBlock(42, 2, 42, 0x7f1d1d, 0, -1, -46);
+// Bridges
+makeBlock(8, 1.5, 10, 0xd97706, 23, -0.8, 0);
+makeBlock(10, 1.5, 8, 0xd97706, 0, -0.8, -23);
+
+// Decorative Obby Blocks & Trees
+for (let i = 0; i < 12; i++) {
+  makeBlock(2.5, 2.5, 2.5, 0x16a34a, (Math.random()-0.5)*32, 1.25, (Math.random()-0.5)*32);
+  makeBlock(2.2, 3.5, 2.2, 0x38bdf8, 46 + (Math.random()-0.5)*32, 1.75, (Math.random()-0.5)*32);
+  makeBlock(2.8, 2.8, 2.8, 0xf97316, (Math.random()-0.5)*32, 1.4, -46 + (Math.random()-0.5)*32);
+}
+
+// Player Blocky Avatar
+const player = new THREE.Group();
+const torso = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 0.7), new THREE.MeshLambertMaterial({ color: 0x2563eb }));
+torso.position.y = 1.4;
+const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.95), new THREE.MeshLambertMaterial({ color: 0xfde047 }));
+head.position.y = 2.65;
+player.add(torso, head);
+scene.add(player);
+
+let playerVelY = 0, onGround = true, camYaw = 0;
+
+// Pet Visuals
+const petMeshes = [];
+function rebuildPetMeshes() {
+  petMeshes.forEach(m => scene.remove(m));
+  petMeshes.length = 0;
+  state.squad.slice(0, 3).forEach((pet, idx) => {
+    const sp = MONSTER_SPECIES.find(s => s.id === pet.speciesId) || MONSTER_SPECIES[0];
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshLambertMaterial({ color: sp.color }));
+    body.position.y = 0.65;
+    g.add(body);
+    g.position.set(player.position.x - 2 - idx*1.5, 0, player.position.z + 2);
+    scene.add(g);
+    petMeshes.push({ mesh: g, data: pet, species: sp, cooldown: 0 });
+  });
+}
+rebuildPetMeshes();
+
+// Wild Monsters
+const wildMonsters = [];
+function spawnWild(zoneName, x, z, isBoss=false) {
+  const pool = MONSTER_SPECIES.filter(s => s.zone === zoneName);
+  const sp = isBoss ? MONSTER_SPECIES[4] : pool[Math.floor(Math.random()*pool.length)];
+  const scale = isBoss ? 2.2 : 1.15;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.4*scale, 1.4*scale, 1.4*scale),
+    new THREE.MeshLambertMaterial({ color: sp.color })
+  );
+  mesh.position.set(x, 0.7*scale, z);
+  scene.add(mesh);
+  const maxHp = sp.baseHp * (isBoss ? 2.5 : 1);
+  wildMonsters.push({
+    mesh, species: sp, hp: maxHp, maxHp,
+    rank: isBoss ? 'S' : (zoneName === 'Meadow' ? 'C' : 'B'),
+    homeX: x, homeZ: z, isBoss
+  });
+}
+for (let i=0; i<5; i++) spawnWild('Meadow', (Math.random()-0.5)*30, (Math.random()-0.5)*30);
+for (let i=0; i<5; i++) spawnWild('Ice', 46 + (Math.random()-0.5)*30, (Math.random()-0.5)*30);
+for (let i=0; i<4; i++) spawnWild('Volcano', (Math.random()-0.5)*28, -46 + (Math.random()-0.5)*28);
+spawnWild('Volcano', 0, -54, true);
+
+// Projectiles
+const projectiles = [];
+function shootProjectile(fromPos, toPos, color) {
+  const p = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), new THREE.MeshBasicMaterial({ color }));
+  p.position.copy(fromPos).add(new THREE.Vector3(0, 0.8, 0));
+  scene.add(p);
+  projectiles.push({ mesh: p, target: toPos.clone().add(new THREE.Vector3(0, 0.8, 0)), life: 0.4 });
+}
+
+// Joystick & Camera Touch Controls
+let joyVec = { x: 0, y: 0 };
+const joyZone = document.getElementById('joyZone');
+const joyKnob = document.getElementById('joyKnob');
+let joyTouchId = null, lookTouchId = null, lastLookX = 0;
+
+joyZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  updateJoy(t);
+}, { passive: false });
+
+joyZone.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (let t of e.changedTouches) {
+    if (t.identifier === joyTouchId) updateJoy(t);
+  }
+}, { passive: false });
+
+joyZone.addEventListener('touchend', e => {
+  for (let t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null; joyVec = { x: 0, y: 0 };
+      joyKnob.style.transform = 'translate(0px, 0px)';
+    }
+  }
+});
+
+function updateJoy(t) {
+  const r = joyZone.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  let dx = t.clientX - cx, dy = t.clientY - cy;
+  const maxR = 42;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx/dist)*maxR; dy = (dy/dist)*maxR; }
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyVec = { x: dx/maxR, y: dy/maxR };
+}
+
+canvas.addEventListener('touchstart', e => {
+  const t = e.changedTouches[0];
+  if (lookTouchId === null) { lookTouchId = t.identifier; lastLookX = t.clientX; }
+});
+canvas.addEventListener('touchmove', e => {
+  for (let t of e.changedTouches) {
+    if (t.identifier === lookTouchId) {
+      camYaw -= (t.clientX - lastLookX) * 0.008;
+      lastLookX = t.clientX;
+    }
+  }
+});
+canvas.addEventListener('touchend', e => {
+  for (let t of e.changedTouches) { if (t.identifier === lookTouchId) lookTouchId = null; }
+});
+
+document.getElementById('jumpBtn').addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (onGround) { playerVelY = 0.28; onGround = false; playTone(380, 'square', 0.1); }
+});
+
+// Active Target & Catching
+let currentTarget = null;
+function attemptCatch() {
+  if (!currentTarget) return;
+  const hpRatio = currentTarget.hp / currentTarget.maxHp;
+  const chance = Math.min(0.95, Math.max(0.25, 1.15 - hpRatio));
+  playTone(520, 'triangle', 0.15);
+  if (Math.random() <= chance) {
+    state.squad.push({ uid: Date.now(), speciesId: currentTarget.species.id, level: 1, rank: currentTarget.rank });
+    state.coins += 25;
+    showToast(`Captured ${currentTarget.species.name}!`);
+    playTone(740, 'sine', 0.25);
+    respawnWild(currentTarget);
+    rebuildPetMeshes();
+    saveGame();
+  } else {
+    showToast('Broke free! Lower its HP more!');
+    playTone(180, 'sawtooth', 0.2);
+  }
+}
+
+function respawnWild(w) {
+  w.hp = w.maxHp;
+  w.mesh.position.set(w.homeX + (Math.random()-0.5)*10, w.mesh.position.y, w.homeZ + (Math.random()-0.5)*10);
+}
+
+// UI Modals
+function updateHUD() {
+  document.getElementById('coinsBadge').textContent = `Coins: ${state.coins}`;
+  document.getElementById('eggsBadge').textContent = `Eggs: ${state.eggs}`;
+  let z = 'Meadow';
+  if (player.position.x > 25) z = 'Ice Zone';
+  else if (player.position.z < -25) z = 'Volcano';
+  document.getElementById('zoneBadge').textContent = z;
+}
+
+function openModal(tab) {
+  const overlay = document.getElementById('modalOverlay');
+  const title = document.getElementById('modalTitle');
+  const body = document.getElementById('modalBody');
+  overlay.style.display = 'flex';
+  body.innerHTML = '';
+
+  if (tab === 'squad') {
+    title.textContent = `My Squad (${state.squad.length})`;
+    state.squad.forEach((pet, idx) => {
+      const sp = MONSTER_SPECIES.find(s => s.id === pet.speciesId) || MONSTER_SPECIES[0];
+      const cost = pet.level * 20;
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.innerHTML = `
+        <div>
+          <strong>${sp.name}</strong> [Rank ${pet.rank}]<br/>
+          <small>Lv.${pet.level} | ${sp.type} | ${idx < 3 ? 'ACTIVE' : 'Bench'}</small>
+        </div>
+        <div>
+          <button class="smBtn" onclick="upgradePet(${idx}, ${cost})">Lv+ (${cost}c)</button>
+        </div>
+      `;
+      body.appendChild(div);
+    });
+  } else if (tab === 'hatch') {
+    title.textContent = 'Monster Hatchery';
+    body.innerHTML = `
+      <div class="card">
+        <div><strong>Mystery Egg</strong><br/><small>Owned: ${state.eggs}</small></div>
+        <button class="smBtn" onclick="hatchEgg()">Hatch Free</button>
+      </div>
+      <div class="card">
+        <div><strong>Buy Golden Egg</strong><br/><small>Higher chance for Rank B/A</small></div>
+        <button class="smBtn" onclick="buyEgg()">Buy (60c)</button>
+      </div>
+    `;
+  } else if (tab === 'zones') {
+    title.textContent = 'Fast Teleport';
+    body.innerHTML = `
+      <div class="card"><span>Starter Meadow</span><button class="smBtn" onclick="tp(0,0)">Go</button></div>
+      <div class="card"><span>Crystal Ice Zone</span><button class="smBtn" onclick="tp(46,0)">Go</button></div>
+      <div class="card"><span>Lava Volcano & Boss</span><button class="smBtn" onclick="tp(0,-42)">Go</button></div>
+    `;
+  }
+}
+function closeModal() { document.getElementById('modalOverlay').style.display = 'none'; }
+function upgradePet(idx, cost) {
+  if (state.coins < cost) return showToast('Not enough coins!');
+  state.coins -= cost; state.squad[idx].level++;
+  saveGame(); rebuildPetMeshes(); openModal('squad');
+}
+function buyEgg() {
+  if (state.coins < 60) return showToast('Need 60 coins!');
+  state.coins -= 60; state.eggs++; saveGame(); openModal('hatch');
+}
+function hatchEgg() {
+  if (state.eggs <= 0) return showToast('No eggs left!');
+  state.eggs--;
+  const sp = MONSTER_SPECIES[Math.floor(Math.random()*MONSTER_SPECIES.length)];
+  state.squad.push({ uid: Date.now(), speciesId: sp.id, level: 1, rank: 'B' });
+  saveGame(); rebuildPetMeshes(); showToast(`Hatched ${sp.name}!`); openModal('hatch');
+}
+function tp(x, z) { player.position.set(x, 0, z); closeModal(); }
+
+// Main Loop
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  // Move Player
+  const speed = 13 * dt;
+  const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+  const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+  const move = new THREE.Vector3()
+    .addScaledVector(forward, -joyVec.y)
+    .addScaledVector(right, joyVec.x);
+  if (move.lengthSq() > 0.001) {
+    move.normalize();
+    player.position.addScaledVector(move, speed);
+    player.rotation.y = Math.atan2(move.x, move.z);
+  }
+
+  // Gravity & Jump
+  player.position.y += playerVelY;
+  if (player.position.y > 0) { playerVelY -= 0.016; }
+  else { player.position.y = 0; playerVelY = 0; onGround = true; }
+
+  // Find Nearest Wild Monster
+  let nearest = null, minDist = 11;
+  wildMonsters.forEach(w => {
+    const d = player.position.distanceTo(w.mesh.position);
+    if (d < minDist) { minDist = d; nearest = w; }
+  });
+  currentTarget = nearest;
+
+  const targetPanel = document.getElementById('targetPanel');
+  const catchBtn = document.getElementById('catchBtn');
+  if (currentTarget) {
+    targetPanel.style.display = 'block';
+    document.getElementById('targetName').textContent = `${currentTarget.species.name} [Rank ${currentTarget.rank}]`;
+    document.getElementById('hpFill').style.width = `${Math.max(0, (currentTarget.hp/currentTarget.maxHp)*100)}%`;
+    catchBtn.style.display = currentTarget.hp < currentTarget.maxHp * 0.65 ? 'block' : 'none';
+  } else {
+    targetPanel.style.display = 'none';
+    catchBtn.style.display = 'none';
+  }
+
+  // Update Pets (Follow or Attack)
+  petMeshes.forEach((p, i) => {
+    p.cooldown -= dt;
+    const goal = currentTarget
+      ? currentTarget.mesh.position.clone().add(new THREE.Vector3(Math.cos(i*2)*2.6, 0, Math.sin(i*2)*2.6))
+      : player.position.clone().add(new THREE.Vector3(-Math.cos(camYaw)*(i-1)*1.8 + Math.sin(camYaw)*2.4, 0, Math.sin(camYaw)*(i-1)*1.8 + Math.cos(camYaw)*2.4));
+
+    p.mesh.position.lerp(goal, 0.12);
+    p.mesh.position.y = Math.abs(Math.sin(performance.now()*0.008 + i)) * 0.35;
+
+    if (currentTarget && p.cooldown <= 0 && p.mesh.position.distanceTo(currentTarget.mesh.position) < 6) {
+      p.cooldown = 0.85;
+      const dmg = p.species.atk + p.data.level * 4;
+      currentTarget.hp -= dmg;
+      shootProjectile(p.mesh.position, currentTarget.mesh.position, p.species.color);
+      playTone(260, 'triangle', 0.06);
+      if (currentTarget.hp <= 0) {
+        state.coins += currentTarget.isBoss ? 80 : 15;
+        if (Math.random() < 0.25) state.eggs++;
+        showToast(`Defeated ${currentTarget.species.name}! +Coins`);
+        respawnWild(currentTarget);
+        saveGame();
+      }
+    }
+  });
+
+  // Update Projectiles
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i];
+    pr.life -= dt;
+    pr.mesh.position.lerp(pr.target, 0.25);
+    if (pr.life <= 0) { scene.remove(pr.mesh); projectiles.splice(i, 1); }
+  }
+
+  // Camera Follow
+  const camOffset = new THREE.Vector3(Math.sin(camYaw)*11, 7.5, Math.cos(camYaw)*11);
+  camera.position.lerp(player.position.clone().add(camOffset), 0.15);
+  camera.lookAt(player.position.x, player.position.y + 1.5, player.position.z);
+
+  updateHUD();
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
